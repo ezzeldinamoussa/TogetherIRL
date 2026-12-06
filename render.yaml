@@ -5,8 +5,8 @@ services:
   - type: web
     name: togetherirl-backend
     runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    # Build from the repo root: the backend imports shared code in lib/services/.
+    dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     plan: free
     healthCheckPath: /health
