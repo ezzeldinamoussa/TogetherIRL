@@ -1,0 +1,23 @@
+# Render Blueprint for the TogetherIRL Dart backend.
+# In Render: New + → Blueprint → pick this repo. Secrets marked sync: false
+# are entered in the Render dashboard (never committed).
+services:
+  - type: web
+    name: togetherirl-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: OCR_SPACE_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
