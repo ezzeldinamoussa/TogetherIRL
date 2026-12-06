@@ -1,5 +1,6 @@
 import socketio
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 import logging
 import os
 from dotenv import load_dotenv
@@ -22,6 +23,16 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
+
+# Let the web build of the app (Flutter in Chrome) call /token. Without this,
+# the browser's CORS preflight gets a 405 and TableTalk fails with
+# "Failed to fetch". Native iOS/Android apps are unaffected by CORS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 sio = socketio.AsyncServer(
     async_mode="asgi",
