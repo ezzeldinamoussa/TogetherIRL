@@ -65,7 +65,7 @@ flutter run --dart-define=API_BASE_URL=https://togetherirl-backend.onrender.com
 
 The deployed backend is on Render's free plan and sleeps after about 15
 minutes without traffic, so the first request after that takes up to a
-minute. It redeploys itself whenever `test_main` changes.
+minute. It redeploys itself whenever `main` changes.
 
 ### iPhone
 
@@ -137,9 +137,9 @@ Useful entry points:
 
 | Branch | What it is |
 |---|---|
-| `test_main` | **Default branch.** The complete app; Render deploys the backend from here |
+| `main` | **Default branch.** The complete app; Render deploys the backend from here |
 | `main_before_merge` | The app before TableTalk's fall fixes and the final merge. Kept for history |
-| `audio` | TableTalk development. Merged into `test_main`; kept for history |
+| `audio` | TableTalk development. Merged into `main`; kept for history |
 | `backend` | Abandoned April scaffolding. Kept for reference — do not merge: it predates the app code and a merge deletes files silently |
 
 ## Known gaps
