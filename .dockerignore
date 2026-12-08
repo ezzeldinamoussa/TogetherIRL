@@ -1,0 +1,10 @@
+# Only backend/ and lib/services/ are needed to build the backend image.
+**/.env
+**/.dart_tool/
+build/
+android/
+ios/
+web/
+test/
+signaling/
+.git/

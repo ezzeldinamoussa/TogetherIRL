@@ -3,6 +3,10 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/models.dart';
+import '../providers/group_provider.dart';
 import '../theme.dart';
 import '../services/table_talk_audio_service.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
@@ -57,6 +61,16 @@ class _TableTalkScreenState extends State<TableTalkScreen>
   bool _hasLeft = false;
   String? _username;
   IO.Socket? _socket;
+
+  // The group whose TableTalk room the user is in (or about to join).
+  // Each group gets its own LiveKit voice room and nudge room.
+  Group? _selectedGroup;
+
+  // The room the current audio session is connected to. Kept separate from
+  // _selectedGroup so nudges still route to the right room mid-session.
+  String? _connectedRoom;
+
+  String _roomFor(Group group) => 'group-${group.id}';
 
   double _foregroundVolume = 1.0;
   double _backgroundVolume = 0.5;
@@ -235,13 +249,65 @@ Future<String?> _askForUsername() async {
 
   return name;
 }
+  // ── Group helpers ────────────────────────────────────────────
+
+  /// The current user's display name inside [group], taken from their profile.
+  /// If another member shares the same name, a short suffix is added so the
+  /// two people don't collide in the voice room (LiveKit identities must be
+  /// unique per room). Returns null if the user isn't found in the group.
+  String? _displayNameIn(Group group) {
+    final myId = Supabase.instance.client.auth.currentUser?.id;
+    if (myId == null) return null;
+
+    GroupMember? me;
+    for (final m in group.members) {
+      if (m.userId == myId) me = m;
+    }
+    if (me == null) return null;
+
+    final name = me.displayName.trim();
+    if (name.isEmpty) return null;
+
+    final duplicate = group.members
+        .any((m) => m.userId != myId && m.displayName.trim() == name);
+    return duplicate ? '$name #${myId.substring(0, 4)}' : name;
+  }
+
+  void _selectGroup(Group group) {
+    if (_selectedGroup?.id == group.id) return;
+
+    if (_isConnectedToAudio || _isConnectingToAudio) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Leave the current session before switching groups.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _selectedGroup = group;
+      _hasLeft = false;
+      _username = null;
+    });
+  }
+
   // ── Audio helpers ────────────────────────────────────────────
 Future<void> _connectAudio() async {
-  final username = _username ?? await _askForUsername();
+  final group = _selectedGroup;
+  if (group == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Pick a group to start TableTalk.')),
+    );
+    return;
+  }
+
+  final username = _displayNameIn(group) ?? await _askForUsername();
 
   if (username == null || username.trim().isEmpty) {
     return;
   }
+  final roomName = _roomFor(group);
 
   setState(() {
     _username = username.trim();
@@ -251,12 +317,13 @@ Future<void> _connectAudio() async {
   try {
     await _audioService.connect(
       username: _username!,
-      roomName: 'tabletalk-room',
+      roomName: roomName,
     );
 
+    _connectedRoom = roomName;
     _socket?.emit('register', {
       'username': _username,
-      'room': 'tabletalk-room',
+      'room': roomName,
     });
 
     _syncParticipantsFromLiveKit();
@@ -468,6 +535,28 @@ void _moveToBackground(int index) {
   // ── Build ────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    final groups = context.watch<GroupProvider>().groups;
+
+    // Keep the selection valid as groups load, get created, or are left.
+    if (groups.isEmpty) {
+      _selectedGroup = null;
+    } else {
+      final current = _selectedGroup;
+      Group? refreshed;
+      if (current != null) {
+        for (final g in groups) {
+          if (g.id == current.id) refreshed = g;
+        }
+      }
+      // Only fall back to another group when not mid-session.
+      if (refreshed != null) {
+        _selectedGroup = refreshed;
+      } else if (!_isConnectedToAudio && !_isConnectingToAudio) {
+        _selectedGroup = groups.first;
+      }
+    }
+
+    if (groups.isEmpty) return _buildNoGroupsState(context);
     if (_hasLeft) return _buildLeftState(context);
     return Scaffold(
       backgroundColor: Colors.white,
@@ -476,6 +565,86 @@ void _moveToBackground(int index) {
           _buildHeader(context),
           Expanded(child: _buildBody()),
         ],
+      ),
+    );
+  }
+
+  // ── No groups state ──────────────────────────────────────────
+  Widget _buildNoGroupsState(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.headset_mic_outlined,
+                  size: 56, color: AppTheme.mutedForeground),
+              const SizedBox(height: 16),
+              const Text(
+                'No groups yet',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Create or join a group from Home to start a TableTalk session with them.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: AppTheme.mutedForeground),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Group selector pills ─────────────────────────────────────
+  Widget _buildGroupPills(List<Group> groups) {
+    final locked = _isConnectedToAudio || _isConnectingToAudio;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: groups.map((group) {
+          final selected = _selectedGroup?.id == group.id;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: GestureDetector(
+              onTap: () => _selectGroup(group),
+              child: Opacity(
+                opacity: locked && !selected ? 0.5 : 1.0,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(group.emoji, style: const TextStyle(fontSize: 14)),
+                      const SizedBox(width: 6),
+                      Text(
+                        group.name,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? const Color(0xFF4F46E5)
+                              : Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -544,7 +713,11 @@ void _moveToBackground(int index) {
         right: 16,
         bottom: 16,
       ),
-      child: Container(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+      Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.15),
@@ -559,7 +732,9 @@ void _moveToBackground(int index) {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.groupName,
+                    _selectedGroup != null
+                        ? '${_selectedGroup!.emoji} ${_selectedGroup!.name}'
+                        : widget.groupName,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,
@@ -568,7 +743,9 @@ void _moveToBackground(int index) {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    widget.venueName,
+                    _selectedGroup != null
+                        ? '${_selectedGroup!.members.length} member${_selectedGroup!.members.length == 1 ? '' : 's'}'
+                        : widget.venueName,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.8),
                       fontSize: 13,
@@ -676,6 +853,12 @@ void _moveToBackground(int index) {
             ],
           ],
         ),
+      ),
+          if (context.read<GroupProvider>().groups.length > 1) ...[
+            const SizedBox(height: 12),
+            _buildGroupPills(context.read<GroupProvider>().groups),
+          ],
+        ],
       ),
     );
   }
@@ -912,7 +1095,7 @@ void _sendNudge(String toUser) {
   if (_username == null) return;
 
   _socket?.emit('send_nudge', {
-    'room': 'tabletalk-room',
+    'room': _connectedRoom ?? (_selectedGroup != null ? _roomFor(_selectedGroup!) : ''),
     'fromUser': _username,
     'toUser': toUser,
   });

@@ -8,10 +8,11 @@ class AppConfig {
 
   // Base URL for the Dart backend server.
   //
-  // Defaults to the Android emulator's alias for the host machine. Override
-  // it for anything else - a physical phone needs the host's address on the
-  // LAN, and a deployed backend needs its public URL:
-  //   flutter build ipa --dart-define=API_BASE_URL=http://192.168.1.41:3000
+  // Defaults to 10.0.2.2, the Android emulator's alias for the host machine.
+  // Override it at build time for anything else, without editing this file:
+  //   flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:3000
+  //   flutter run --dart-define=API_BASE_URL=http://192.168.1.41:3000   (phone on the LAN)
+  //   flutter run --dart-define=API_BASE_URL=https://<your-service>.onrender.com
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:3000',
