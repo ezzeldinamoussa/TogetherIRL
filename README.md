@@ -115,7 +115,7 @@ Useful entry points:
 | Any call to the backend | `lib/services/api_service.dart` |
 | Backend routes | `backend/server.dart` mounts every controller |
 | Authentication | `backend/src/middleware/auth_middleware.dart` |
-| Database schema | `backend/schema.sql` — **incomplete, see below** |
+| Database schema | `backend/schema.sql` — run it in a new Supabase project's SQL Editor |
 | Itinerary generation | `lib/services/itinerary_ai_service.dart` and `places_service.dart` |
 
 ## Branches
@@ -129,8 +129,6 @@ Useful entry points:
 
 ## Known gaps
 
-- **`backend/schema.sql` defines 6 of 12 tables.** Running it against a fresh
-  Supabase project will not produce a working database.
 - **No test suite.** `test/widget_test.dart` is the unmodified Flutter template.
 - **Itinerary generation takes about 50 seconds**, most of it queue wait at the
   public Overpass endpoint.
