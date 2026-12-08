@@ -11,7 +11,7 @@ CCNY Senior Design Project — CSC 59866 / 59867.
 | Part | Built with |
 |---|---|
 | Mobile app | Flutter / Dart 3, `provider` for state |
-| API backend | Dart with `shelf`, port 3000 |
+| API backend | Dart with `shelf`, deployed on Render |
 | Voice signaling | Python with FastAPI, deployed on Render |
 | Database, storage, auth | Supabase (Postgres, Storage, email/password auth) |
 | External services | Google Gemini, OpenStreetMap/Overpass, OCR.space, LiveKit Cloud, Zippopotam |
@@ -55,9 +55,24 @@ cd backend && dart run server.dart    # leave this running
 flutter run                            # in a second terminal
 ```
 
-The app reaches the backend at `10.0.2.2:3000`, which is the Android
-emulator's alias for your machine. Running on a physical phone needs the
-backend deployed somewhere reachable — that hasn't been done yet.
+By default the app reaches the backend at `10.0.2.2:3000`, the Android
+emulator's alias for your machine. To use the deployed backend instead, so
+you don't need to run one locally:
+
+```bash
+flutter run --dart-define=API_BASE_URL=https://togetherirl-backend.onrender.com
+```
+
+The deployed backend is on Render's free plan and sleeps after about 15
+minutes without traffic, so the first request after that takes up to a
+minute. It redeploys itself whenever `test_main` changes.
+
+### iPhone
+
+No Mac needed. In GitHub, go to Actions → **Build iOS app (unsigned)** → Run
+workflow. It builds an `.ipa` pointing at the deployed backend; download it
+from the run's Artifacts and install it with Sideloadly and a free Apple ID.
+Free installs stop opening after 7 days — reinstall the same file to renew.
 
 ### Itinerary generation
 
@@ -122,10 +137,10 @@ Useful entry points:
 
 | Branch | What it is |
 |---|---|
-| `main` | Production |
-| `test_main` | Integration branch under final testing, merges to `main` when it passes |
-| `audio` | TableTalk development. Merged into `test_main`; can be deleted afterwards |
-| `backend` | Abandoned April scaffolding. Do not merge — it predates the app code and a merge deletes files silently |
+| `test_main` | **Default branch.** The complete app; Render deploys the backend from here |
+| `main_before_merge` | The app before TableTalk's fall fixes and the final merge. Kept for history |
+| `audio` | TableTalk development. Merged into `test_main`; kept for history |
+| `backend` | Abandoned April scaffolding. Kept for reference — do not merge: it predates the app code and a merge deletes files silently |
 
 ## Known gaps
 

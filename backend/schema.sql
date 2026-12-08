@@ -13,8 +13,10 @@
 -- Access model: the Flutter app never queries these tables. Every read
 -- and write goes through the Dart backend, which uses the service-role
 -- key and therefore bypasses Row Level Security. RLS is enabled on every
--- table with no policies, so the public anon key (which ships inside the
--- app) can read nothing directly.
+-- table, and the public anon key (which ships inside the app) can read
+-- nothing directly. The one exception is two read-only policies a signed-in
+-- user needs for Realtime: their own invites, and the memberships of groups
+-- they are in (see ACCESS CONTROL).
 -- ─────────────────────────────────────────────────────────────
 
 
@@ -269,6 +271,30 @@ alter table hangout_member_photos   enable row level security;
 -- member's coordinates; nothing but the backend may read either view.
 revoke all on hangout_response_status    from anon, authenticated;
 revoke all on hangout_member_constraints from anon, authenticated;
+
+-- Realtime only delivers a change to a user who may read the row, so
+-- without these the Home screen's live updates never arrive. Read-only,
+-- and limited to what the app already shows that user.
+
+-- A policy on group_members cannot query group_members itself (Postgres
+-- would recurse), so membership is checked in a security-definer function.
+create or replace function is_active_member(gid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from group_members
+    where group_id = gid and user_id = auth.uid() and status = 'active'
+  );
+$$;
+
+drop policy if exists "read own invites" on group_invites;
+create policy "read own invites" on group_invites
+  for select to authenticated
+  using (invited_user_id = auth.uid());
+
+drop policy if exists "read memberships of own groups" on group_members;
+create policy "read memberships of own groups" on group_members
+  for select to authenticated
+  using (user_id = auth.uid() or is_active_member(group_id));
 
 
 -- ══ STORAGE ═══════════════════════════════════════════════════
