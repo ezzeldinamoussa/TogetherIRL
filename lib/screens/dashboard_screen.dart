@@ -190,10 +190,103 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  /// Newest first. The API returns groups in no set order, so "recent"
+  /// means most recently created. Groups without a date go last.
+  List<Group> _sortedByRecent(List<Group> groups) {
+    final sorted = [...groups];
+    sorted.sort((a, b) => (b.createdAt ?? '').compareTo(a.createdAt ?? ''));
+    return sorted;
+  }
+
+  /// Full, scrollable list of the user's groups, opened from the Groups
+  /// quick-action card. "+ New" closes the sheet and opens the create sheet.
+  void _showAllGroups(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFFF8FAFC),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.75,
+        minChildSize: 0.4,
+        maxChildSize: 0.92,
+        builder: (_, scrollController) => Consumer<GroupProvider>(
+          builder: (_, provider, __) {
+            final groups = _sortedByRecent(provider.groups);
+            return Column(
+              children: [
+                const SizedBox(height: 12),
+                Center(
+                  child: Container(
+                    width: 40, height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Your Groups',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          widget.onCreateGroup();
+                        },
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('New'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: groups.isEmpty
+                      ? const Center(
+                          child: Text(
+                            "You're not in any groups yet.",
+                            style: TextStyle(color: AppTheme.mutedForeground),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollController,
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                          itemCount: groups.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (_, i) => _GroupCard(
+                            group: groups[i],
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              widget.onViewPlanner();
+                            },
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GroupProvider>();
     final nextEvent = _nextUpcomingEvent;
+    final recentGroups = _sortedByRecent(provider.groups).take(3).toList();
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -243,7 +336,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         iconBg: const Color(0xFF4F46E5),
                         title: '${provider.groups.length} Groups',
                         subtitle: 'Your squads',
-                        onTap: widget.onCreateGroup,
+                        onTap: () => _showAllGroups(context),
                       ),
                       _ActionCard(
                         icon: Icons.calendar_today_rounded,
@@ -273,7 +366,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
 
-          // ── Your Groups header ─────────────────────────────────
+          // ── Recent Groups header (top three; full list is in the Groups card) ──
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
@@ -281,7 +374,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Your Groups',
+                    'Recent Groups',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                   ),
                   TextButton.icon(
@@ -324,11 +417,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   (context, i) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _GroupCard(
-                      group: provider.groups[i],
+                      group: recentGroups[i],
                       onTap: widget.onViewPlanner,
                     ),
                   ),
-                  childCount: provider.groups.length,
+                  childCount: recentGroups.length,
                 ),
               ),
             ),
